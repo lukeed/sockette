@@ -3,10 +3,11 @@ function noop() {}
 export default function (url, opts) {
 	opts = opts || {};
 
-	var ws, num=0, timer=1, $={};
+	var ws, num=0, timer, closed=false, $={};
 	var max = opts.maxAttempts || Infinity;
 
 	$.open = function () {
+		closed = false;
 		ws = new WebSocket(url, opts.protocols || []);
 
 		ws.onmessage = opts.onmessage || noop;
@@ -27,8 +28,15 @@ export default function (url, opts) {
 	};
 
 	$.reconnect = function (e) {
-		if (timer && num++ < max) {
+		// An event means this is an automatic attempt, which an
+		// intentional `close()` must suppress. A bare `reconnect()`
+		// call is a manual request to start over (see README).
+		if (closed && e) return;
+		closed = false;
+		if (timer) return;
+		if (num++ < max) {
 			timer = setTimeout(function () {
+				timer = void 0;
 				(opts.onreconnect || noop)(e);
 				$.open();
 			}, opts.timeout || 1e3);
@@ -46,6 +54,7 @@ export default function (url, opts) {
 	};
 
 	$.close = function (x, y) {
+		closed = true;
 		timer = clearTimeout(timer);
 		ws.close(x || 1e3, y);
 	};
